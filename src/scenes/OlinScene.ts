@@ -9,6 +9,8 @@ import { setupOwnUsernameLabel } from './usernameLabel';
 import { setupStudyItems } from './studyItems';
 import { supabase } from '../supabaseClient';
 import { setupProfilePopup } from './profilePopup';
+import { enableDevDrag } from './devDrag';
+
 
 export class OlinScene extends Phaser.Scene {
   constructor() {
@@ -46,7 +48,8 @@ export class OlinScene extends Phaser.Scene {
     this.load.aseprite('bear_says_yay', 'assets/bear_says_yay.png', 'assets/bear_says_yay.json');
     this.load.image('bear_says_yay_bg', 'assets/bear_saya_yay_bg.png')
 
-    this.load.image('menu_button', 'assets/menu_button.png')
+    this.load.image('menu_button', 'assets/menu_button.png');
+    this.load.aseprite('personal_status_bar', 'assets/personal_status_bar.png', 'assets/personal_status_bar.json');
   }
   create() {
     const bg = this.add.image(104, 64, 'olin_only_room');
@@ -203,13 +206,42 @@ export class OlinScene extends Phaser.Scene {
     const studyItems = setupStudyItems(this, player, (item) => multiplayer?.sendStudyItem(item));
 
     // --- STUDY SESSION ---
-    let statusTween: Phaser.Tweens.Tween | null = null;
+    // TEST ONLY: set to a number (e.g. 15000) to make every session last that many ms
+    // while still counting down from the real 25:00 / 60:00. Set back to null before deploying.
+    const DEV_DURATION_OVERRIDE_MS: number | null = null;
+
+    // 'twenty_five' | 'sixty_min' from the buttons, or a plain number of minutes for custom time
+    const getSelectedMinutes = (): number => {
+      const timeSelected = this.registry.get('timeSelected') ?? 'twenty_five';
+      if (typeof timeSelected === 'number') return timeSelected;
+      return timeSelected === 'sixty_min' ? 60 : 25;
+    };
+
     let studyRunning = false;
+    let sessionInterval: number | null = null;
+    let currentTick: (() => void) | null = null;
+
+    const clearSessionTimer = () => {
+      if (sessionInterval !== null) {
+        window.clearInterval(sessionInterval);
+        sessionInterval = null;
+      }
+      currentTick = null;
+    };
+
+    // When the tab becomes visible again, catch the display up immediately
+    // instead of waiting for the next (possibly throttled) interval tick.
+    const onVisibilityChange = () => {
+      if (!document.hidden) currentTick?.();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const startStudySession = () => {
-      const timeSelected = this.registry.get('timeSelected') ?? 'twenty_five';
-      const totalSeconds = timeSelected === 'sixty_min' ? 60 * 60 : 25 * 60;
-      const durationMs = 15000;
+      const totalSeconds = getSelectedMinutes() * 60;
+      const durationMs = DEV_DURATION_OVERRIDE_MS ?? totalSeconds * 1000;
+      const startTime = Date.now();
+      const endTime = startTime + durationMs;
+      let lastSentProgress = -1;
 
       studyRunning = true;
       start_study_button.setFrame(1);
@@ -223,28 +255,34 @@ export class OlinScene extends Phaser.Scene {
       player.play({ key: typingKey, repeat: -1 });
       multiplayer?.sendAnimState('typing');
 
-      const progress = { frame: 0 };
-      statusTween = this.tweens.add({
-        targets: progress,
-        frame: 30,
-        duration: durationMs,
-        ease: 'Linear',
-        onUpdate: () => {
-          status_bar.setFrame(Math.floor(progress.frame));
-          const remainingSeconds = totalSeconds * (1 - progress.frame / 30);
-          timerDisplay.updateDigits(remainingSeconds);
-        },
-        onComplete: () => {
+      // Everything is derived from the real clock, so the session keeps the
+      // right time even when the browser pauses rendering in a background tab.
+      const tick = () => {
+        const now = Date.now();
+        const fraction = Math.min(1, (now - startTime) / durationMs);
+
+        status_bar.setFrame(Math.floor(fraction * 30));
+        timerDisplay.updateDigits(Math.ceil(totalSeconds * (1 - fraction)));
+
+        const personalFrame = Math.floor(fraction * 14);
+        if (personalFrame !== lastSentProgress) {
+          lastSentProgress = personalFrame;
+          multiplayer?.sendStudyProgress(personalFrame);
+        }
+
+        if (now >= endTime) {
           finishStudySession();
-        },
-      });
+        }
+      };
+
+      currentTick = tick;
+      tick();
+      // setInterval keeps running in background tabs (just less often), unlike Phaser tweens
+      sessionInterval = window.setInterval(tick, 250);
     };
 
     const stopStudySession = () => {
-      if (statusTween) {
-        statusTween.stop();
-        statusTween = null;
-      }
+      clearSessionTimer();
       studyRunning = false;
       start_study_button.setFrame(0);
       status_bar.setFrame(0);
@@ -253,12 +291,15 @@ export class OlinScene extends Phaser.Scene {
       studyItems.hideAll();
       player.play({ key: animKey, repeat: -1 });
       multiplayer?.sendAnimState('idle');
+
+      multiplayer?.sendStudyProgress(0);
     };
 
     const finishStudySession = () => {
+      if (!studyRunning) return; // guard against a double finish
+      clearSessionTimer();
       studyRunning = false;
       start_study_button.setFrame(0);
-      statusTween = null;
       timerDisplay.setVisible(false);
 
       studyItems.hideAll();
@@ -266,6 +307,8 @@ export class OlinScene extends Phaser.Scene {
       multiplayer?.sendAnimState('dance');
 
       completedSession.show();
+
+      multiplayer?.sendStudyProgress(0);
     };
 
     start_study_button.setInteractive({ useHandCursor: true });
@@ -283,10 +326,13 @@ export class OlinScene extends Phaser.Scene {
       completedSession.destroy();
       taskBar.destroy();
       pickTime.hide();
-      if (statusTween) statusTween.stop();
+      clearSessionTimer();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       multiplayer?.destroy();
       usernameLabel.destroy();
       profilePopup.destroy();
     });
+      // last line of create():
+      enableDevDrag(this);
   }
 }

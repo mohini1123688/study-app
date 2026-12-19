@@ -34,7 +34,7 @@ export class OnboardingScene extends Phaser.Scene {
             <option value="olin">Olin (Business)</option>
             <option value="samfox">Samfox (Art & Design)</option>
           </select>
-          <input id="ob-major" type="text" placeholder="major (required)" maxlength="11" style="
+          <input id="ob-major" type="text" placeholder="major (required)" maxlength="15" style="
             width: 100%; margin-bottom: 8px; padding: 4px; font-family: inherit; font-size: 14px;
             box-sizing: border-box;
           " />
@@ -91,8 +91,8 @@ export class OnboardingScene extends Phaser.Scene {
           return;
         }
 
-        if (major.length > 11) {
-  errorEl.textContent = 'Major must be 11 characters or less.';
+        if (major.length > 15) {
+  errorEl.textContent = 'Major must be 15 characters or less.';
   return;
 }
 

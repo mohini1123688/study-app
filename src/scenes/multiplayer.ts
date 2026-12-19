@@ -33,6 +33,9 @@ export function setupMultiplayer(
   const remotePlayers = new Map<string, Phaser.GameObjects.Sprite>();
   const remoteLabels = new Map<string, { destroy: () => void }>();
   const remoteStudyItems = new Map<string, Phaser.GameObjects.Image>();
+  const remoteStatusBars = new Map<string, Phaser.GameObjects.Sprite>();
+  const statusBarOffsetX = 0; 
+  const statusBarOffsetY = -15; // TUNE — above the username label
 
   const updateRemoteStudyItem = (sessionId: string, sprite: Phaser.GameObjects.Sprite, studyItem: string) => {
     let itemSprite = remoteStudyItems.get(sessionId);
@@ -84,6 +87,16 @@ export function setupMultiplayer(
     const label = createUsernameLabel(scene, sprite, playerState.username || '???');
     remoteLabels.set(sessionId, label);
 
+const statusBar = scene.add.sprite(sprite.x + statusBarOffsetX, sprite.y + statusBarOffsetY, 'personal_status_bar');statusBar.setDepth(100);
+statusBar.setFrame(playerState.studyProgress ?? 0);
+statusBar.setVisible((playerState.studyProgress ?? 0) > 0);
+remoteStatusBars.set(sessionId, statusBar);
+
+$(playerState).listen('studyProgress', (newProgress: number) => {
+  statusBar.setFrame(newProgress);
+  statusBar.setVisible(newProgress > 0);
+});
+
     updateRemoteStudyItem(sessionId, sprite, playerState.studyItem);
 
     // react to this specific remote player's state changes
@@ -112,6 +125,12 @@ export function setupMultiplayer(
       itemSprite.destroy();
       remoteStudyItems.delete(sessionId);
     }
+
+    const bar = remoteStatusBars.get(sessionId);
+if (bar) {
+  bar.destroy();
+  remoteStatusBars.delete(sessionId);
+}
   };
 
   const joinRoomId = scene.registry.get('joinRoomId');
@@ -159,6 +178,10 @@ export function setupMultiplayer(
     room?.send('setStudyItem', studyItem);
   };
 
+  const sendStudyProgress = (progress: number) => {
+  room?.send('setStudyProgress', progress);
+};
+
   const destroy = async () => {
     remotePlayers.forEach(sprite => sprite.destroy());
     remotePlayers.clear();
@@ -166,8 +189,10 @@ export function setupMultiplayer(
     remoteLabels.clear();
     remoteStudyItems.forEach(sprite => sprite.destroy());
     remoteStudyItems.clear();
+    remoteStatusBars.forEach(bar => bar.destroy());
+remoteStatusBars.clear();
     await room?.leave();
   };
 
-  return { destroy, sendAnimState, sendStudyItem };
+  return { destroy, sendAnimState, sendStudyItem, sendStudyProgress };
 }
