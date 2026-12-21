@@ -10,6 +10,8 @@ import { setupStudyItems } from './studyItems';
 import { supabase } from '../supabaseClient';
 import { setupProfilePopup } from './profilePopup';
 import { enableDevDrag } from './devDrag';
+import { setupCustomTimePicker } from './customTimePicker';
+import { localDateKey } from './dateUtils';
 
 
 export class OlinScene extends Phaser.Scene {
@@ -44,6 +46,12 @@ export class OlinScene extends Phaser.Scene {
     this.load.image('complete_session_delete_button', 'assets/complete_session_delete_button.png')
 
     this.load.aseprite('numbers', 'assets/numbers.png', 'assets/numbers.json');
+    this.load.aseprite('dark_numbers', 'assets/dark_numbers.png', 'assets/dark_numbers.json');
+
+    this.load.image('custom_box', 'assets/custome_time.png');
+    this.load.image('custom_up_arrow', 'assets/up_arrow.png');
+    this.load.image('custom_down_arrow', 'assets/down_arrow.png');
+    this.load.image('done_button', 'assets/done_button.png');
 
     this.load.aseprite('bear_says_yay', 'assets/bear_says_yay.png', 'assets/bear_says_yay.json');
     this.load.image('bear_says_yay_bg', 'assets/bear_saya_yay_bg.png')
@@ -143,12 +151,24 @@ export class OlinScene extends Phaser.Scene {
     });
 
     // --- PICK-TIME MENU (extracted) ---
-    const pickTime = setupPickTimeMenu(this);
+    // Custom time picker: opened by the "custom" button in the pick-time menu.
+    const customPicker = setupCustomTimePicker(this, (minutes) => {
+      this.registry.set('timeSelected', minutes); // a plain number = custom minutes
+      pickTime.pickedTimeDisplay.setNumber(minutes);
+      pickTime.pickedTimeDisplay.setVisible(true);
+    });
+
+    const pickTime = setupPickTimeMenu(this, () => customPicker.show());
+
+    // true while either time menu is open, so you can't start a session or add a task mid-pick
+    const isPickingTime = () => pickTime.isOpen() || customPicker.isOpen();
 
     clock_button.setInteractive({ useHandCursor: true });
     clock_button.on('pointerdown', () => {
       if (!studyRunning) {
-        if (pickTime.isOpen()) {
+        if (customPicker.isOpen()) {
+          customPicker.hide();
+        } else if (pickTime.isOpen()) {
           pickTime.hide();
         } else {
           pickTime.show();
@@ -168,8 +188,7 @@ export class OlinScene extends Phaser.Scene {
       const user = userData.user;
       if (!user) return;
 
-      const today = new Date().toISOString().split('T')[0];
-
+      const today = localDateKey(); // local date, not UTC
       const { data: existing } = await supabase
         .from('daily_completions')
         .select('count')
@@ -195,7 +214,7 @@ export class OlinScene extends Phaser.Scene {
   this,
   task_bar,
   completionAnimation.play,
-  () => pickTime.isOpen(),
+  isPickingTime,
   recordDailyCompletion
 );
 
@@ -267,6 +286,7 @@ export class OlinScene extends Phaser.Scene {
         const personalFrame = Math.floor(fraction * 14);
         if (personalFrame !== lastSentProgress) {
           lastSentProgress = personalFrame;
+          console.log('[SEND] progress', personalFrame);
           multiplayer?.sendStudyProgress(personalFrame);
         }
 
@@ -292,7 +312,7 @@ export class OlinScene extends Phaser.Scene {
       player.play({ key: animKey, repeat: -1 });
       multiplayer?.sendAnimState('idle');
 
-      multiplayer?.sendStudyProgress(0);
+      multiplayer?.sendStudyProgress(-1);
     };
 
     const finishStudySession = () => {
@@ -313,7 +333,7 @@ export class OlinScene extends Phaser.Scene {
 
     start_study_button.setInteractive({ useHandCursor: true });
     start_study_button.on('pointerdown', () => {
-      if (pickTime.isOpen()) return;
+      if (isPickingTime()) return;
 
       if (studyRunning) {
         stopStudySession();
@@ -332,7 +352,7 @@ export class OlinScene extends Phaser.Scene {
       usernameLabel.destroy();
       profilePopup.destroy();
     });
-      // last line of create():
-      enableDevDrag(this);
+
+    enableDevDrag(this);
   }
 }

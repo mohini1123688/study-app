@@ -87,15 +87,18 @@ export function setupMultiplayer(
     const label = createUsernameLabel(scene, sprite, playerState.username || '???');
     remoteLabels.set(sessionId, label);
 
-const statusBar = scene.add.sprite(sprite.x + statusBarOffsetX, sprite.y + statusBarOffsetY, 'personal_status_bar');statusBar.setDepth(100);
-statusBar.setFrame(playerState.studyProgress ?? 0);
-statusBar.setVisible((playerState.studyProgress ?? 0) > 0);
-remoteStatusBars.set(sessionId, statusBar);
+    const statusBar = scene.add.sprite(sprite.x + statusBarOffsetX, sprite.y + statusBarOffsetY, 'personal_status_bar');
+    statusBar.setDepth(3);
+    const startProgress = playerState.studyProgress ?? -1;
+    statusBar.setFrame(Math.max(0, startProgress));
+    statusBar.setVisible(startProgress >= 0);
+    remoteStatusBars.set(sessionId, statusBar);
 
-$(playerState).listen('studyProgress', (newProgress: number) => {
-  statusBar.setFrame(newProgress);
-  statusBar.setVisible(newProgress > 0);
-});
+    $(playerState).listen('studyProgress', (newProgress: number) => {
+      statusBar.setFrame(Math.max(0, newProgress));
+      statusBar.setVisible(newProgress >= 0);
+      console.log('[RECV] progress', newProgress, 'visible:', statusBar.visible);
+    });
 
     updateRemoteStudyItem(sessionId, sprite, playerState.studyItem);
 

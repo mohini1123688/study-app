@@ -1,18 +1,18 @@
 import Phaser from 'phaser';
 import { setupPickedTimeDisplay } from './timerDisplay';
 
-export function setupPickTimeMenu(scene: Phaser.Scene) {
+// onCustom runs when the "custom" button is clicked (opens the custom time picker)
+export function setupPickTimeMenu(scene: Phaser.Scene, onCustom?: () => void) {
   const time_pop_up = scene.add.image(104, 75, 'time_pop_up');
-  time_pop_up.setDepth(5);
-
   const twenty_five_button = scene.add.sprite(104, 67, 'twenty_five_button');
-  twenty_five_button.setDepth(5);
-
   const sixty_min_button = scene.add.sprite(104, 83, 'sixty_min_button');
-  sixty_min_button.setDepth(5);
-
   const custom_min_button = scene.add.sprite(104, 99, 'custom_min_button');
-  custom_min_button.setDepth(5);
+
+  // popups sit above the room, tables and players
+  time_pop_up.setDepth(50);
+  twenty_five_button.setDepth(50);
+  sixty_min_button.setDepth(50);
+  custom_min_button.setDepth(50);
 
   time_pop_up.setVisible(false);
   twenty_five_button.setVisible(false);
@@ -63,7 +63,10 @@ export function setupPickTimeMenu(scene: Phaser.Scene) {
 
   custom_min_button.on('pointerover', () => custom_min_button.setFrame(1));
   custom_min_button.on('pointerout', () => custom_min_button.setFrame(0));
-  // no pointerdown for custom yet
+  custom_min_button.on('pointerdown', () => {
+    hide();
+    onCustom?.();
+  });
 
   show(); // starts open, matching original behavior
 

@@ -4,6 +4,7 @@ import { setupAuthOverlay } from './authOverlay';
 import { setupFriendsPopup } from './friendsPopup';
 import { setupHeatmapCalendar } from './heatmapCalendar';
 import { setupProfilePopup } from './profilePopup';
+import { localDateKey } from './dateUtils';
 
 
 export class WelcomeScene extends Phaser.Scene {
@@ -108,7 +109,7 @@ const loadRealHeatmapData = async () => {
 
   const today = new Date();
   const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const endDate = startOfMonth.toISOString().split('T')[0];
+  const endDate = localDateKey(startOfMonth);
 
   const { data } = await supabase
     .from('daily_completions')

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
+import { localDateKey } from './dateUtils';
 
 type ProfileData = {
   username: string;
@@ -15,31 +16,18 @@ const SCHOOL_LABELS: Record<string, string> = {
   samfox: 'Samfox',
 };
 
-const dateKey = (d: Date) => d.toISOString().split('T')[0];
-
-// Counts consecutive days (ending today, or yesterday if today has no
-// completions yet — so the streak doesn't reset mid-day) with count > 0.
+// Gets the streak from the database function, which only returns the number,
+// so it works for other players without exposing their daily history.
 const computeStreak = async (userId: string): Promise<number> => {
-  const { data } = await supabase
-    .from('daily_completions')
-    .select('date, count')
-    .eq('user_id', userId)
-    .gt('count', 0);
-
-  const activeDates = new Set((data ?? []).map((row: any) => row.date));
-
-  let streak = 0;
-  const cursor = new Date();
-  if (!activeDates.has(dateKey(cursor))) {
-    cursor.setDate(cursor.getDate() - 1); // give today a grace period
+  const { data, error } = await supabase.rpc('get_streak', {
+    target_user: userId,
+    today: localDateKey(),
+  });
+  if (error) {
+    console.error('Failed to load streak:', error);
+    return 0;
   }
-
-  while (activeDates.has(dateKey(cursor))) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-
-  return streak;
+  return data ?? 0;
 };
 
 export function setupProfilePopup(scene: Phaser.Scene) {
