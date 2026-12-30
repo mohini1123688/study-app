@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DESIGN_ZOOM, getCanvasLayout, onGameResize } from '../layout';
 
 export function setupCompletedSession(scene: Phaser.Scene) {
   const completed_session = scene.add.image(104, 75, 'completed_session');
@@ -12,15 +13,9 @@ export function setupCompletedSession(scene: Phaser.Scene) {
 
   const completedSessionEl = document.getElementById('completed-session-overlay') as HTMLDivElement;
 
-  const worldToScreen = (worldX: number, worldY: number) => {
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
-    return { x: rect.left + worldX * sx, y: rect.top + worldY * sy };
-  };
-
-  const positionOverlay = () => {
+  // Only moves/sizes the overlay; doesn't change whether it's shown.
+  const placeOverlay = () => {
+    const { worldToScreen, uiScale } = getCanvasLayout(scene);
     const originX = completed_session.x - completed_session.displayWidth / 2;
     const originY = completed_session.y - completed_session.displayHeight / 2;
 
@@ -28,14 +23,16 @@ export function setupCompletedSession(scene: Phaser.Scene) {
     completedSessionEl.style.left = `${x}px`;
     completedSessionEl.style.top = `${y}px`;
 
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
-
-    completedSessionEl.style.width = `${completed_session.displayWidth * sx}px`;
-    completedSessionEl.style.height = `${completed_session.displayHeight * sy}px`;
+    // laid out at the design zoom (3), then scaled to the current zoom
+    completedSessionEl.style.width = `${completed_session.displayWidth * DESIGN_ZOOM}px`;
+    completedSessionEl.style.height = `${completed_session.displayHeight * DESIGN_ZOOM}px`;
     completedSessionEl.style.paddingTop = '18px';
+    completedSessionEl.style.transformOrigin = 'top left';
+    completedSessionEl.style.transform = `scale(${uiScale})`;
+  };
+
+  const positionOverlay = () => {
+    placeOverlay();
     completedSessionEl.style.display = 'flex';
     completedSessionEl.style.flexDirection = 'column';
     completedSessionEl.style.justifyContent = 'center';
@@ -69,7 +66,13 @@ export function setupCompletedSession(scene: Phaser.Scene) {
 
   complete_session_delete_button.on('pointerdown', hide);
 
+  // follow the game when the window is resized, but only while it's open
+  const stopListening = onGameResize(() => {
+    if (completedSessionEl.style.display === 'flex') placeOverlay();
+  });
+
   const destroy = () => {
+    stopListening();
     completedSessionEl.style.display = 'none';
     completedSessionEl.innerHTML = '';
   };

@@ -1,11 +1,17 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
+import { getCanvasLayout, onGameResize } from '../layout';
+
+// Where the login box's top-left corner sits, in px from the canvas's
+// top-left corner at zoom 3. TUNE if it's a little off from where it used to be.
+const AUTH_OFFSET_X = 382;
+const AUTH_OFFSET_Y = 142;
 
 type AuthResult = {
   isNewUser: boolean;
 };
 
-export function setupAuthOverlay(_scene: Phaser.Scene, onSuccess: (result: AuthResult) => void) {
+export function setupAuthOverlay(scene: Phaser.Scene, onSuccess: (result: AuthResult) => void) {
   const overlayEl = document.getElementById('auth-overlay') as HTMLDivElement;
   let mode: 'login' | 'signup' = 'login';
 
@@ -94,13 +100,24 @@ export function setupAuthOverlay(_scene: Phaser.Scene, onSuccess: (result: AuthR
     });
   };
 
+  // Only moves/sizes the box; doesn't change whether it's shown.
+  const placeOverlay = () => {
+    const { rect, uiScale } = getCanvasLayout(scene);
+    overlayEl.style.left = `${rect.left + AUTH_OFFSET_X * uiScale}px`;
+    overlayEl.style.top = `${rect.top + AUTH_OFFSET_Y * uiScale}px`;
+    overlayEl.style.transformOrigin = 'top left';
+    overlayEl.style.transform = `scale(${uiScale})`;
+  };
+
   const positionOverlay = () => {
-    // Centered on screen, not tied to a specific world coordinate like other overlays
-    overlayEl.style.left = '390px';
-    overlayEl.style.top = '150px';
-    overlayEl.style.transform = 'none';
+    placeOverlay();
     overlayEl.style.display = 'block';
   };
+
+  // follow the game when the window is resized, but only while the box is open
+  const stopListening = onGameResize(() => {
+    if (overlayEl.style.display === 'block') placeOverlay();
+  });
 
   const show = () => {
     render();
@@ -122,6 +139,7 @@ export function setupAuthOverlay(_scene: Phaser.Scene, onSuccess: (result: AuthR
   });
 
   const destroy = () => {
+    stopListening();
     hide();
   };
 

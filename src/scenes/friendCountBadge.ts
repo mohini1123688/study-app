@@ -1,16 +1,6 @@
 import Phaser from 'phaser';
 import { countFriendsInRoomType } from './roomPresence';
-
-const worldToScreen = (scene: Phaser.Scene, worldX: number, worldY: number) => {
-  const canvas = scene.game.canvas;
-  const rect = canvas.getBoundingClientRect();
-  const sx = rect.width / scene.scale.width;
-  const sy = rect.height / scene.scale.height;
-  return {
-    x: rect.left + worldX * sx,
-    y: rect.top + worldY * sy,
-  };
-};
+import { getCanvasLayout, onGameResize } from '../layout';
 
 // Creates a small badge above a given world position showing a friend count.
 // Hidden entirely when the count is 0, so empty buildings don't show a "0".
@@ -33,11 +23,18 @@ export function createFriendCountBadge(scene: Phaser.Scene, worldX: number, worl
   document.body.appendChild(badgeEl);
 
   const reposition = () => {
-    const { x, y } = worldToScreen(scene, worldX, worldY);
+    const { worldToScreen, uiScale } = getCanvasLayout(scene);
+    const { x, y } = worldToScreen(worldX, worldY);
     badgeEl.style.left = `${x}px`;
     badgeEl.style.top = `${y}px`;
-    badgeEl.style.transform = 'translate(-50%, -50%)';
+    // sizes were tuned at zoom 3; scale them with the game
+    badgeEl.style.transform = `translate(-50%, -50%) scale(${uiScale})`;
   };
+
+  // follow the game when the window is resized, but only while the badge is showing
+  const stopListening = onGameResize(() => {
+    if (badgeEl.style.display === 'flex') reposition();
+  });
 
   const setCount = (count: number) => {
     if (count <= 0) {
@@ -50,6 +47,7 @@ export function createFriendCountBadge(scene: Phaser.Scene, worldX: number, worl
   };
 
   const destroy = () => {
+    stopListening();
     badgeEl.remove();
   };
 

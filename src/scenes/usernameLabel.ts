@@ -1,16 +1,6 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
-
-const worldToScreen = (scene: Phaser.Scene, worldX: number, worldY: number) => {
-  const canvas = scene.game.canvas;
-  const rect = canvas.getBoundingClientRect();
-  const sx = rect.width / scene.scale.width;
-  const sy = rect.height / scene.scale.height;
-  return {
-    x: rect.left + worldX * sx,
-    y: rect.top + worldY * sy,
-  };
-};
+import { getCanvasLayout, onGameResize } from '../layout';
 
 const offsetX = 1; // TUNE — shifts right in world units; negative shifts left
 const offsetY = -9; // TUNE — distance above the sprite, in world units
@@ -32,16 +22,22 @@ export function createUsernameLabel(scene: Phaser.Scene, targetSprite: Phaser.Ga
   labelEl.style.whiteSpace = 'nowrap';
 
   const reposition = () => {
-    const { x, y } = worldToScreen(scene, targetSprite.x + offsetX, targetSprite.y + offsetY);
+    const { worldToScreen, uiScale } = getCanvasLayout(scene);
+    const { x, y } = worldToScreen(targetSprite.x + offsetX, targetSprite.y + offsetY);
     labelEl.style.left = `${x}px`;
     labelEl.style.top = `${y}px`;
+    labelEl.style.fontSize = `${12 * uiScale}px`; // 12px at zoom 3, grows with the game
     labelEl.style.transform = 'translate(-50%, -100%)';
   };
 
   reposition(); // initial placement
   container.appendChild(labelEl);
 
+  // follow the game when the window is resized
+  const stopListening = onGameResize(reposition);
+
   const destroy = () => {
+    stopListening();
     labelEl.remove();
   };
 

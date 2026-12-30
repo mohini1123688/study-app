@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
 import { localDateKey } from './dateUtils';
+import { DESIGN_ZOOM, getCanvasLayout, onGameResize } from '../layout';
 
 type ProfileData = {
   username: string;
@@ -41,29 +42,31 @@ export function setupProfilePopup(scene: Phaser.Scene) {
 
   const overlayEl = document.getElementById('profile-overlay') as HTMLDivElement;
 
-  const worldToScreen = (worldX: number, worldY: number) => {
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
-    return { x: rect.left + worldX * sx, y: rect.top + worldY * sy };
-  };
-
-  const positionOverlay = () => {
+  // Only moves/sizes the overlay; doesn't change whether it's shown.
+  const placeOverlay = () => {
+    const { worldToScreen, uiScale } = getCanvasLayout(scene);
     const originX = bg.x - bg.displayWidth / 2;
     const originY = bg.y - bg.displayHeight / 2;
     const { x, y } = worldToScreen(originX, originY);
     overlayEl.style.left = `${x}px`;
     overlayEl.style.top = `${y}px`;
 
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
-    overlayEl.style.width = `${bg.displayWidth * sx}px`;
-    overlayEl.style.height = `${bg.displayHeight * sy}px`;
+    // laid out at the design zoom (3), then scaled to the current zoom
+    overlayEl.style.width = `${bg.displayWidth * DESIGN_ZOOM}px`;
+    overlayEl.style.height = `${bg.displayHeight * DESIGN_ZOOM}px`;
+    overlayEl.style.transformOrigin = 'top left';
+    overlayEl.style.transform = `scale(${uiScale})`;
+  };
+
+  const positionOverlay = () => {
+    placeOverlay();
     overlayEl.style.display = 'block';
   };
+
+  // follow the game when the window is resized, but only while the popup is open
+  const stopListening = onGameResize(() => {
+    if (overlayEl.style.display === 'block') placeOverlay();
+  });
 
   const getFriendStatus = async (myId: string, otherId: string) => {
   const { data } = await supabase
@@ -216,6 +219,7 @@ const render = (profile: ProfileData, streak: number) => {
   };
 
   const destroy = () => {
+    stopListening();
     hide();
   };
 

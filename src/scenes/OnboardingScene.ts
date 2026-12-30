@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
+import { getCanvasLayout, onGameResize } from '../layout';
 
 export class OnboardingScene extends Phaser.Scene {
   constructor() {
@@ -143,12 +144,22 @@ export class OnboardingScene extends Phaser.Scene {
 
     render();
 
-    overlayEl.style.left = '325px';
-    overlayEl.style.top = '200px';
-    overlayEl.style.transform = 'translate(-50%, -50%)';
+    // Centered on the game, scaled with it.
+    const placeOverlay = () => {
+      const { rect, uiScale } = getCanvasLayout(this);
+      overlayEl.style.left = `${rect.left + rect.width / 2}px`;
+      overlayEl.style.top = `${rect.top + rect.height / 2}px`;
+      overlayEl.style.transformOrigin = 'center'; // the login box sets top-left on this same element
+      overlayEl.style.transform = `translate(-50%, -50%) scale(${uiScale})`;
+    };
+
+    placeOverlay();
     overlayEl.style.display = 'block';
 
+    const stopListening = onGameResize(placeOverlay);
+
     this.events.once('shutdown', () => {
+      stopListening();
       overlayEl.style.display = 'none';
       overlayEl.innerHTML = '';
     });

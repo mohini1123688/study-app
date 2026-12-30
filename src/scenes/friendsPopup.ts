@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { supabase } from '../supabaseClient';
+import { getCanvasLayout, onGameResize } from '../layout';
 
 type FriendRequestRow = {
   id: string;
@@ -195,18 +196,28 @@ export function setupFriendsPopup(scene: Phaser.Scene) {
     closeBtn.addEventListener('click', hide);
   };
 
+  // Only moves/sizes the popup; doesn't change whether it's shown.
+  // Offsets are in px at zoom 3 and scale with the game.
+  const placeOverlay = () => {
+    const { rect, uiScale } = getCanvasLayout(scene);
+    overlayEl.style.left = `${rect.right - 290 * uiScale}px`; // TUNE — how far in from canvas's right edge
+    overlayEl.style.top = `${rect.top + 120 * uiScale}px`; // TUNE — offset down from canvas's top edge
+    overlayEl.style.right = 'auto'; // clear so left doesn't fight with a leftover right value
+    overlayEl.style.bottom = 'auto';
+    overlayEl.style.transformOrigin = 'top left';
+    overlayEl.style.transform = `scale(${uiScale})`;
+  };
+
   const show = () => {
-  render();
+    render();
+    placeOverlay();
+    overlayEl.style.display = 'block';
+  };
 
-  const canvas = scene.game.canvas;
-  const rect = canvas.getBoundingClientRect();
-
-  overlayEl.style.left = `${rect.right - 290}px`; // TUNE — 250 = how far in from canvas's right edge
-  overlayEl.style.top = `${rect.top + 120}px`; // TUNE — offset down from canvas's top edge
-  overlayEl.style.right = 'auto'; // clear so left doesn't fight with a leftover right value
-  overlayEl.style.bottom = 'auto';
-  overlayEl.style.display = 'block';
-};
+  // follow the game when the window is resized, but only while the popup is open
+  const stopListening = onGameResize(() => {
+    if (overlayEl.style.display === 'block') placeOverlay();
+  });
 
   const hide = () => {
     overlayEl.style.display = 'none';
@@ -214,6 +225,7 @@ export function setupFriendsPopup(scene: Phaser.Scene) {
   };
 
   const destroy = () => {
+    stopListening();
     hide();
   };
 

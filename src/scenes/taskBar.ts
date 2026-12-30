@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DESIGN_ZOOM, getCanvasLayout, onGameResize } from '../layout';
 
 type Task = { id: number; text: string; completed: boolean; countedForHeatmap: boolean };
 
@@ -33,19 +34,9 @@ export function setupTaskBar(
     document.head.appendChild(styleEl);
   }
 
-  // Converts a world-space (game coordinate) point to real screen CSS pixels,
-  // accounting for whatever the canvas is actually rendered at (zoom + any
-  // additional CSS scaling), rather than hardcoding a zoom constant.
-  const worldToScreen = (worldX: number, worldY: number) => {
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
-    return {
-      x: rect.left + worldX * sx,
-      y: rect.top + worldY * sy,
-    };
-  };
+  // Converts a world-space (game coordinate) point to real screen CSS pixels.
+  const worldToScreen = (worldX: number, worldY: number) =>
+    getCanvasLayout(scene).worldToScreen(worldX, worldY);
 
   const setTasks = (tasks: Task[]) => {
     scene.registry.set('taskList', tasks);
@@ -60,10 +51,10 @@ export function setupTaskBar(
     overlayEl.style.flexDirection = 'column';
     overlayEl.style.justifyContent = 'flex-end'; // anchors content to the bottom
 
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sx = rect.width / scene.scale.width;
-    const sy = rect.height / scene.scale.height;
+    // Rows are laid out at the design zoom (3); the whole overlay is then
+    // scaled to the current zoom in placeOverlay().
+    const sx = DESIGN_ZOOM;
+    const sy = DESIGN_ZOOM;
 
     const rowWidthWorld = 36;   // TUNE — match your task rectangle's width
     const rowHeightWorld = 8;   // TUNE — match your task rectangle's height
@@ -205,11 +196,12 @@ export function setupTaskBar(
   overlayEl.addEventListener('click', handleTaskListClick);
 
   // Anchored to task_bar's actual position — not guessed constants.
-  const positionOverlay = () => {
+  // Only moves/sizes the overlay; doesn't change whether it's shown.
+  const placeOverlay = () => {
     const originX = task_bar.x - task_bar.displayWidth / 2;
     const originY = task_bar.y - task_bar.displayHeight / 2;
 
-    // TUNE THESE — world-space pixels, same units as showTaskInput's offsets
+    // TUNE THESE — world-space pixels, same units as placeTaskInput's offsets
     const offsetX = 4;
     const offsetY = 82;
 
@@ -217,17 +209,22 @@ export function setupTaskBar(
     overlayEl.style.left = `${x}px`;
     overlayEl.style.top = `${y}px`;
 
-    const canvas = scene.game.canvas;
-    const rect = canvas.getBoundingClientRect();
-    const sy = rect.height / scene.scale.height;
     const heightWorld = 12; // world units — tune to fit ~7 tasks
-    overlayEl.style.height = `${heightWorld * sy}px`;
+    overlayEl.style.height = `${heightWorld * DESIGN_ZOOM}px`;
 
+    // scale everything (rows, text, delete buttons) to the current zoom
+    overlayEl.style.transformOrigin = 'top left';
+    overlayEl.style.transform = `scale(${getCanvasLayout(scene).uiScale})`;
+  };
+
+  const positionOverlay = () => {
+    placeOverlay();
     overlayEl.style.display = 'flex';
     overlayEl.style.zIndex = '1000';
   };
 
-  const showTaskInput = () => {
+  // Only moves/sizes the input; doesn't change whether it's shown.
+  const placeTaskInput = () => {
     const originX = task_bar.x - task_bar.displayWidth / 2;
     const originY = task_bar.y - task_bar.displayHeight / 2;
 
@@ -243,6 +240,12 @@ export function setupTaskBar(
     inputEl.style.fontSize = '12px';
     inputEl.style.padding = '2px 4px';
 
+    inputEl.style.transformOrigin = 'top left';
+    inputEl.style.transform = `scale(${getCanvasLayout(scene).uiScale})`;
+  };
+
+  const showTaskInput = () => {
+    placeTaskInput();
     inputEl.style.display = 'block';
     inputEl.style.zIndex = '1000';
     inputEl.focus();
@@ -302,6 +305,12 @@ export function setupTaskBar(
   positionOverlay();
   renderTaskList();
 
+  // follow the game when the window is resized
+  const stopListening = onGameResize(() => {
+    placeOverlay();
+    if (inputEl.style.display !== 'none') placeTaskInput();
+  });
+
   const setOverlayVisible = (visible: boolean) => {
     overlayEl.style.display = visible ? 'flex' : 'none';
     if (!visible) {
@@ -311,6 +320,7 @@ export function setupTaskBar(
 
   // Call this from the scene's shutdown handler to clean up DOM listeners.
   const destroy = () => {
+    stopListening();
     document.removeEventListener('mousedown', handleOutsideClick);
     inputEl.removeEventListener('keydown', handleTaskInputKeydown);
     overlayEl.removeEventListener('click', handleTaskListClick);

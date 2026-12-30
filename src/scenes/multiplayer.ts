@@ -9,6 +9,27 @@ const getAnimKey = (character: string, animState: string) => {
   return isGirl ? 'pick_me' : 'pick_me_boy'; // idle
 };
 
+// Small message at the top of the screen that disappears by itself.
+const showToast = (text: string, ms = 4000) => {
+  const toast = document.createElement('div');
+  toast.textContent = text;
+  Object.assign(toast.style, {
+    position: 'fixed',
+    top: '20px',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    background: '#2b2140',
+    color: '#ffffff',
+    padding: '10px 16px',
+    border: '3px solid #6b5fd6',
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    zIndex: '9999',
+  });
+  document.body.appendChild(toast);
+  window.setTimeout(() => toast.remove(), ms);
+};
+
 // study item texture key + offset relative to the player sprite it belongs to
 const STUDY_ITEM_TEXTURES: Record<string, string> = {
   paper: 'paper_and_pencil',
@@ -166,8 +187,15 @@ if (bar) {
       removeRemotePlayer(sessionId);
     });
 
-    room.onLeave((code) => {
+       room.onLeave((code) => {
       console.log('Left OlinRoom, code:', code);
+
+      if (code === 4001) {
+        // this account joined the room from another tab, so this tab exits
+        room = null; // already disconnected, so destroy() shouldn't try to leave again
+        showToast('You opened this room in another tab.');
+        scene.scene.start('WelcomeScene');
+      }
     });
   }).catch((err) => {
     console.error('Failed to join OlinRoom:', err);
